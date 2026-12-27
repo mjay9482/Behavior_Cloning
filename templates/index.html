@@ -2,37 +2,113 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Telemetry Dashboard</title>
   <script src="https://cdn.socket.io/4.2.1/socket.io.min.js"></script>
   <style>
-    body { font-family: Arial; background: #1e1e2f; color: #eee; text-align:center; padding-top:50px; }
-    .status { font-size:1.5em; margin-bottom:20px; }
-    .data { font-size:1.2em; }
-    .data span { display:block; margin:10px 0; }
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d29;
+      --text: #e6e9f2;
+      --muted: #8b93a7;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --err: #f87171;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid #2b3145;
+      border-radius: 14px;
+      padding: 28px 34px;
+      width: min(440px, 90vw);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .status {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 20px;
+      color: var(--muted);
+    }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .metric {
+      background: #121520;
+      border: 1px solid #23283a;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      margin-top: 6px;
+    }
   </style>
 </head>
 <body>
-  <div class="status" id="status">🔄 Waiting for connection...</div>
-  <div class="data">
-    <span><strong>Steering Angle:</strong> <span id="angle">-</span></span>
-    <span><strong>Throttle:</strong> <span id="throttle">-</span></span>
-    <span><strong>Speed:</strong> <span id="speed">-</span></span>
+  <div class="panel">
+    <div class="status" id="status">Waiting for simulator connection...</div>
+    <div class="grid">
+      <div class="metric">
+        <div class="label">Steering Angle</div>
+        <div class="value" id="angle">-</div>
+      </div>
+      <div class="metric">
+        <div class="label">Throttle</div>
+        <div class="value" id="throttle">-</div>
+      </div>
+      <div class="metric">
+        <div class="label">Speed</div>
+        <div class="value" id="speed">-</div>
+      </div>
+      <div class="metric">
+        <div class="label">Inference (ms)</div>
+        <div class="value" id="latency">-</div>
+      </div>
+    </div>
   </div>
 
   <script>
-    const socket = io();  // connects to http://localhost:4567
+    const socket = io();
+    const statusEl = document.getElementById('status');
 
     socket.on('connect', () => {
-      document.getElementById('status').innerText = '✅ Connected';
+      statusEl.textContent = 'Connected';
+      statusEl.className = 'status ok';
     });
+
     socket.on('disconnect', () => {
-      document.getElementById('status').innerText = '❌ Disconnected';
+      statusEl.textContent = 'Disconnected';
+      statusEl.className = 'status err';
     });
 
     socket.on('telemetry_data', (d) => {
-      document.getElementById('angle').innerText    = d.steering_angle.toFixed(4);
-      document.getElementById('throttle').innerText = d.throttle.toFixed(4);
-      document.getElementById('speed').innerText    = d.speed.toFixed(2);
+      const num = (v, digits) => Number.isFinite(Number(v)) ? Number(v).toFixed(digits) : '-';
+      document.getElementById('angle').textContent = num(d.steering_angle, 4);
+      document.getElementById('throttle').textContent = num(d.throttle, 4);
+      document.getElementById('speed').textContent = num(d.speed, 2);
+      document.getElementById('latency').textContent = num(d.inference_ms, 1);
     });
   </script>
 </body>

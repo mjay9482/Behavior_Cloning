@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autonomous Driving Lab — Classical vs BC CNN vs VLM vs Hybrid VLA</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --panel: #11151f;
+      --panel-2: #171c29;
+      --border: #262d40;
+      --text: #e6eaf4;
+      --muted: #8b95ad;
+      --classical: #10b981;
+      --bc: #38bdf8;
+      --vlm: #f59e0b;
+      --vla: #a78bfa;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      height: 100%;
+      overflow-x: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-height: 100vh;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand span {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, button, input[type="text"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 0.8rem;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s, transform 0.08s;
+    }
+    select:hover, button:hover {
+      border-color: #3d4866;
+      cursor: pointer;
+    }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: #1d4ed8;
+      border-color: #2563eb;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #2563eb; }
+    button.active {
+      background: rgba(167, 139, 250, 0.18);
+      border-color: var(--vla);
+      color: #fff;
+    }
+    button.danger {
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.5);
+      color: #fca5a5;
+    }
+
+    /* Main layout */
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 14px;
+      padding: 14px;
+      min-height: 0;
+    }
+
+    @media (max-width: 1080px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .stage-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .canvas-card {
+      position: relative;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      min-height: 500px;
+      flex: 1;
+      display: flex;
+    }
+
+    #simCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .hud-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: rgba(9, 11, 16, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 5px 10px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+
+    .legend-overlay {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: rgba(9, 11, 16, 0.78);
+      border: 1px solid var(--border);
+      color: var(--text);
+      backdrop-filter: blur(6px);
+      cursor: pointer;
+    }
+    .pill.selected {
+      border-color: #fff;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.2);
+    }
+    .pill.dim { opacity: 0.4; }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    /* Bottom telemetry strip */
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    .agent-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .agent-card.selected { border-color: #cbd5e1; }
+    .agent-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .agent-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .agent-stats strong { color: var(--text); font-weight: 600; }
+
+    /* Sidebar */
+    aside {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    .card h2 {
+      margin: 0 0 9px;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .vla-form {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .vla-form input[type="text"] {
+      flex: 1;
+      min-width: 0;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .chip {
+      font-size: 0.71rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--vla); color: #fff; }
+    .chip.active {
+      border-color: var(--vla);
+      background: rgba(167, 139, 250, 0.2);
+      color: #fff;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 10px;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.75rem;
+    }
+    .slider-row label { color: #cbd5e1; }
+    .slider-row span {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.72rem;
+    }
+    input[type="range"] {
+      grid-column: 1 / -1;
+      width: 100%;
+      accent-color: var(--vla);
+      margin: 0;
+    }
+
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .cam-wrap {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+    #camCanvas, #chartCanvas {
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #07090e;
+      display: block;
+    }
+
+    .trace {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.7rem;
+      line-height: 1.45;
+      color: #c7d2fe;
+      background: #0b0e15;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      height: 108px;
+      overflow-y: auto;
+    }
+    .trace div { margin-bottom: 3px; }
+    .trace .ts { color: #64748b; }
+
+    .math-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      line-height: 1.5;
+      background: #0b0e15;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      color: #e2e8f0;
+    }
+    .math-box .eq { color: #93c5fd; font-weight: 600; }
+    .math-box .sub { color: var(--muted); font-size: 0.69rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <h1>Autonomous Driving Lab</h1>
+        <span>Classical (Stanley) vs. End-to-End BC CNN vs. VLM Only vs. Hybrid VLA</span>
+      </div>
+      <div class="toolbar">
+        <select id="trackSelect" title="Track">
+          <option value="hairpin">Track: Alpine Hairpins</option>
+          <option value="scurve">Track: S-Curves</option>
+          <option value="oval">Track: Circuit Oval</option>
+        </select>
+        <button id="playBtn" class="primary">Pause</button>
+        <button id="resetBtn">Reset</button>
+        <button id="perturbBtn" class="danger">Perturb Lateral</button>
+        <button id="oodBtn" class="active">OOD Shadow + Cone: ON</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="stage-col">
+        <div class="canvas-card">
+          <canvas id="simCanvas"></canvas>
+          <div class="legend-overlay" id="legend"></div>
+          <div class="hud-hint">Click track near cars to perturb laterally · Click a pill/card to inspect that paradigm</div>
+        </div>
+        <div class="metrics-strip" id="metricsStrip"></div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h2>VLA Language Instruction <span style="color:var(--vla)">System-2</span></h2>
+          <form class="vla-form" id="vlaForm">
+            <input type="text" id="vlaInput" value="cruise center and avoid obstacles" placeholder="e.g. hug inside, slow for corners..." />
+            <button type="submit">Apply</button>
+          </form>
+          <div class="chips" id="presetChips"></div>
+        </div>
+
+        <div class="card">
+          <h2>Virtual Dashcam (200×66) + Saliency <span id="camLabel" style="color:var(--bc)">BC CNN</span></h2>
+          <div class="cam-wrap">
+            <canvas id="camCanvas" width="320" height="106"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Cross-Track Error |e_y| (px) <span>Live Comparison</span></h2>
+          <canvas id="chartCanvas" width="360" height="118"></canvas>
+        </div>
+
+        <div class="card">
+          <h2>Controls & Failure Lab</h2>
+          <div class="slider-row">
+            <label for="vlmLatency">VLM Inference Latency</label>
+            <span id="vlmLatencyVal">420 ms</span>
+            <input id="vlmLatency" type="range" min="80" max="900" step="20" value="420" />
+          </div>
+          <div class="slider-row">
+            <label for="bcNoise">BC Sensor Noise / Drift</label>
+            <span id="bcNoiseVal">0.030 rad</span>
+            <input id="bcNoise" type="range" min="0" max="0.09" step="0.005" value="0.03" />
+          </div>
+          <div class="slider-row">
+            <label for="simSpeed">Simulation Speed</label>
+            <span id="simSpeedVal">1.0×</span>
+            <input id="simSpeed" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
+          </div>
+          <div class="toggles">
+            <button id="recoveryBtn" class="active">BC 3-Cam Recovery: ON</button>
+            <button id="raceToggleBtn" class="active">Show All 4</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>VLM / VLA Reasoning Trace</h2>
+          <div class="trace" id="traceLog"></div>
+        </div>
+
+        <div class="card">
+          <h2>Active Math & Telemetry <span id="mathTitle" style="color:var(--classical)">Classical</span></h2>
+          <div class="math-box" id="mathBox"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const simCanvas = document.getElementById('simCanvas');
+      const sctx = simCanvas.getContext('2d');
+      const camCanvas = document.getElementById('camCanvas');
+      const cctx = camCanvas.getContext('2d');
+      const chartCanvas = document.getElementById('chartCanvas');
+      const gctx = chartCanvas.getContext('2d');
+
+      const AGENTS = [
+        { id: 'classical', name: 'Classical (Stanley)', short: 'Stanley', color: '#10b981', latencyMs: 5 },
+        { id: 'bc',        name: 'BC CNN (PilotNet)',   short: 'BC CNN',  color: '#38bdf8', latencyMs: 14 },
+        { id: 'vlm',       name: 'VLM Only (Sys-2)',    short: 'VLM',     color: '#f59e0b', latencyMs: 420 },
+        { id: 'vla',       name: 'Hybrid VLA',          short: 'Hybrid VLA', color: '#a78bfa', latencyMs: 18 },
+      ];
+
+      const PRESETS = [
+        { label: 'Cruise + Avoid', cmd: 'cruise center and avoid obstacles' },
+        { label: 'Hug Inside', cmd: 'hug inside apex smoothly' },
+        { label: 'Slow & Safe', cmd: 'slow for corners keep safe margin' },
+        { label: 'Aggressive', cmd: 'fast aggressive pace' },
+        { label: 'Keep Right', cmd: 'keep right lane' },
+        { label: 'Keep Left', cmd: 'keep left lane' },
+      ];
+
+      // Logical world coordinate space
+      const WORLD_W = 1000;
+      const WORLD_H = 680;
+      const ROAD_HALF = 44;
+      const WHEELBASE = 28;
+
+      const state = {
+        running: true,
+        trackKey: 'hairpin',
+        selected: 'vla',
+        showAll: true,
+        oodEnabled: true,
+        bcRecovery: true,
+        vlmLatencyMs: 420,
+        bcNoise: 0.03,
+        simSpeed: 1.0,
+        simTime: 0,
+        ripple: null,
+        vlaCommand: {
+          raw: 'cruise center and avoid obstacles',
+          laneBias: 0,        // -18..+18 px
+          speedScale: 1.0,
+          avoidObstacle: true,
+          hugApex: false,
+        },
+        track: null,
+        cars: [],
+        history: { classical: [], bc: [], vlm: [], vla: [] },
+        lastTraceTime: -1,
+      };
+
+      // --- Catmull-Rom Spline Track Builder ---
+      const TRACK_DEFS = {
+        hairpin: [
+          [200, 520], [500, 560], [800, 510], [860, 340],
+          [710, 260], [640, 140], [450, 120], [380, 280],
+          [230, 150], [110, 270], [130, 430]
+        ],
+        scurve: [
+          [160, 510], [430, 540], [670, 500], [860, 410],
+          [810, 210], [620, 270], [500, 130], [320, 250],
+          [180, 160], [110, 340]
+        ],
+        oval: [
+          [260, 540], [740, 540], [875, 420], [875, 250],
+          [740, 135], [260, 135], [125, 250], [125, 420]
+        ],
+      };
+
+      function catmullRom(p0, p1, p2, p3, t) {
+        const t2 = t * t;
+        const t3 = t2 * t;
+        return [
+          0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2*p0[0] - 5*p1[0] + 4*p2[0] - p3[0]) * t2 + (-p0[0] + 3*p1[0] - 3*p2[0] + p3[0]) * t3),
+          0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2*p0[1] - 5*p1[1] + 4*p2[1] - p3[1]) * t2 + (-p0[1] + 3*p1[1] - 3*p2[1] + p3[1]) * t3),
+        ];
+      }
+
+      function buildTrack(key) {
+        const ctrl = TRACK_DEFS[key];
+        const pts = [];
+        const samplesPerSeg = 34;
+        const n = ctrl.length;
+        for (let i = 0; i < n; i++) {
+          const p0 = ctrl[(i - 1 + n) % n];
+          const p1 = ctrl[i];
+          const p2 = ctrl[(i + 1) % n];
+          const p3 = ctrl[(i + 2) % n];
+          for (let j = 0; j < samplesPerSeg; j++) {
+            pts.push(catmullRom(p0, p1, p2, p3, j / samplesPerSeg));
+          }
+        }
+        const m = pts.length;
+        const tangents = [];
+        const normals = [];
+        const curvature = [];
+        const sArr = [0];
+
+        for (let i = 0; i < m; i++) {
+          const prev = pts[(i - 1 + m) % m];
+          const next = pts[(i + 1) % m];
+          const dx = next[0] - prev[0];
+          const dy = next[1] - prev[1];
+          const len = Math.hypot(dx, dy) || 1;
+          const tx = dx / len, ty = dy / len;
+          tangents.push([tx, ty]);
+          normals.push([-ty, tx]); // points right/inward depending on winding
+          if (i > 0) {
+            sArr.push(sArr[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+          }
+        }
+        for (let i = 0; i < m; i++) {
+          const pA = tangents[(i - 4 + m) % m];
+          const pB = tangents[(i + 4) % m];
+          const a1 = Math.atan2(pA[1], pA[0]);
+          const a2 = Math.atan2(pB[1], pB[0]);
+          let da = a2 - a1;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          const ds = 8 * (sArr[sArr.length - 1] / m);
+          curvature.push(da / (ds || 1));
+        }
+
+        // OOD shadow zone and obstacle cone
+        const shadowStart = Math.floor(m * 0.22);
+        const shadowEnd = Math.floor(m * 0.36);
+        const coneIdx = Math.floor(m * 0.62);
+        const coneOffset = -12;
+        const cone = {
+          idx: coneIdx,
+          offset: coneOffset,
+          x: pts[coneIdx][0] + normals[coneIdx][0] * coneOffset,
+          y: pts[coneIdx][1] + normals[coneIdx][1] * coneOffset,
+          radius: 10,
+        };
+
+        return { key, pts, tangents, normals, curvature, shadowStart, shadowEnd, cone };
+      }
+
+      function wrapAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+      function parseVLACommand(text) {
+        const t = text.toLowerCase();
+        const cmd = {
+          raw: text.trim() || 'cruise center',
+          laneBias: 0,
+          speedScale: 1.0,
+          avoidObstacle: true,
+          hugApex: false,
+        };
+        if (t.includes('left')) cmd.laneBias = -16;
+        else if (t.includes('right')) cmd.laneBias = 16;
+        if (t.includes('inside') || t.includes('apex')) cmd.hugApex = true;
+        if (t.includes('slow') || t.includes('safe') || t.includes('cautious')) cmd.speedScale = 0.72;
+        else if (t.includes('fast') || t.includes('aggressive') || t.includes('race')) cmd.speedScale = 1.24;
+        if (t.includes('ignore obstacle')) cmd.avoidObstacle = false;
+        return cmd;
+      }
+
+      function logTrace(tag, msg) {
+        const el = document.getElementById('traceLog');
+        const row = document.createElement('div');
+        row.innerHTML = `<span class="ts">[${state.simTime.toFixed(1)}s]</span> <strong style="color:${tag.color}">${tag.short}</strong> ${msg}`;
+        el.appendChild(row);
+        while (el.children.length > 24) el.removeChild(el.firstChild);
+        el.scrollTop = el.scrollHeight;
+      }
+
+      function resetSim() {
+        state.track = buildTrack(state.trackKey);
+        state.simTime = 0;
+        state.lastTraceTime = -1;
+        state.history = { classical: [], bc: [], vlm: [], vla: [] };
+        const p0 = state.track.pts[0];
+        const t0 = state.track.tangents[0];
+        const n0 = state.track.normals[0];
+        const psi0 = Math.atan2(t0[1], t0[0]);
+
+        state.cars = AGENTS.map((a, idx) => {
+          const lateralStart = (idx - 1.5) * 4;
+          return {
+            ...a,
+            x: p0[0] + n0[0] * lateralStart,
+            y: p0[1] + n0[1] * lateralStart,
+            psi: psi0,
+            v: 75,
+            delta: 0,
+            cmdDelta: 0,
+            targetV: 95,
+            ey: lateralStart,
+            psiE: 0,
+            kappa: 0,
+            idx: 0,
+            inShadow: false,
+            offTrackFrames: 0,
+            cteSqSum: 0,
+            samples: 0,
+            lastPlanTime: -1,
+            planQueue: [],
+            chunk: [],
+            trail: [],
+            vlmTargetDelta: 0,
+            distToCone: 999,
+            huberProxy: 0,
+          };
+        });
+        document.getElementById('traceLog').innerHTML = '';
+        logTrace(AGENTS[3], `Instruction loaded: "${state.vlaCommand.raw}"`);
+      }
+
+      function findNearest(track, x, y, hintIdx) {
+        const m = track.pts.length;
+        let bestI = hintIdx % m;
+        let bestD2 = Infinity;
+        // Local window first for stability & speed
+        for (let off = -28; off <= 36; off++) {
+          const i = (hintIdx + off + m) % m;
+          const dx = x - track.pts[i][0];
+          const dy = y - track.pts[i][1];
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+        }
+        if (bestD2 > 140 * 140) {
+          for (let i = 0; i < m; i++) {
+            const dx = x - track.pts[i][0];
+            const dy = y - track.pts[i][1];
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+          }
+        }
+        return bestI;
+      }
+
+      function inShadowZone(track, idx) {
+        if (!state.oodEnabled) return false;
+        return idx >= track.shadowStart && idx <= track.shadowEnd;
+      }
+
+      function huber(e, d = 8.0) {
+        const ae = Math.abs(e);
+        return ae <= d ? 0.5 * e * e : d * (ae - 0.5 * d);
+      }
+
+      function stepCar(car, dt) {
+        const tr = state.track;
+        const m = tr.pts.length;
+        const idx = findNearest(tr, car.x, car.y, car.idx);
+        car.idx = idx;
+
+        const pt = tr.pts[idx];
+        const tan = tr.tangents[idx];
+        const nor = tr.normals[idx];
+        const kappa = tr.curvature[idx];
+        const roadPsi = Math.atan2(tan[1], tan[0]);
+
+        const relX = car.x - pt[0];
+        const relY = car.y - pt[1];
+        const ey = relX * nor[0] + relY * nor[1]; // signed lateral offset along normal
+        const psiE = wrapAngle(roadPsi - car.psi);
+
+        car.ey = ey;
+        car.psiE = psiE;
+        car.kappa = kappa;
+        car.inShadow = inShadowZone(tr, idx);
+
+        // Lookahead curvature for speed scheduling
+        const lookKappa = Math.abs(tr.curvature[(idx + 12) % m]);
+        const baseSpeed = clamp(128 - lookKappa * 2600, 62, 128);
+
+        const cone = tr.cone;
+        const distCone = Math.hypot(car.x - cone.x, car.y - cone.y);
+        car.distToCone = distCone;
+        const coneAheadDeltaIdx = (cone.idx - idx + m) % m;
+        const coneAhead = state.oodEnabled && coneAheadDeltaIdx > 0 && coneAheadDeltaIdx < 24;
+
+        let desiredDelta = 0;
+        let desiredV = baseSpeed;
+
+        if (car.id === 'classical') {
+          // Exact Stanley geometric controller + lookahead curvature feedforward
+          const k = 2.6;
+          const ks = 18.0;
+          // Sign check: ey > 0 means car is along +normal; need negative steer toward centerline
+          desiredDelta = psiE + Math.atan2(-k * ey, car.v + ks) + kappa * WHEELBASE * 0.65;
+          desiredV = baseSpeed * 0.96;
+        } else if (car.id === 'bc') {
+          // End-to-end Behavior Cloning CNN (PilotNet-style):
+          // Fast inference, accurate in-distribution, but drifts under OOD shadows / perturbations
+          const shadowFactor = car.inShadow ? 2.4 : 1.0;
+          const distRatio = Math.abs(ey) / ROAD_HALF;
+          // Covariate shift effect: gain degrades when far from training manifold if 3-cam recovery is off
+          const recoveryGain = state.bcRecovery ? 2.2 : 0.95;
+          const oodBias = car.inShadow ? 0.14 * Math.sin(state.simTime * 2.1) : 0;
+          const shiftNoise = state.bcNoise * shadowFactor * (1 + distRatio * 1.4) * Math.sin(state.simTime * 6.7 + idx * 0.25);
+          // Doesn't semantically recognize cone obstacle reliably
+          const coneNudge = (coneAhead && distCone < 32 && state.bcRecovery) ? 0.18 : 0;
+          desiredDelta = psiE * 0.92 + Math.atan2(-recoveryGain * ey, car.v + 24) + kappa * WHEELBASE * 0.55 + oodBias + shiftNoise + coneNudge;
+          desiredV = baseSpeed * (car.inShadow ? 1.0 : 0.98);
+        } else if (car.id === 'vlm') {
+          // Raw VLM System-2 controlling steering directly at high latency:
+          // Sees track semantically, but slow refresh causes phase lag & oscillation!
+          const period = state.vlmLatencyMs / 1000;
+          if (state.simTime - car.lastPlanTime >= period || car.lastPlanTime < 0) {
+            car.lastPlanTime = state.simTime;
+            // Predict steering from stale current state (no fast inner loop)
+            const k = 2.0;
+            const avoidOffset = coneAhead ? 16 : 0;
+            const err = ey - avoidOffset;
+            car.vlmTargetDelta = clamp(
+              psiE * 1.05 + Math.atan2(-k * err, car.v + 16) + kappa * WHEELBASE * 0.45,
+              -0.62, 0.62
+            );
+            car.targetV = coneAhead ? 74 : clamp(baseSpeed * 0.88, 56, 110);
+          }
+          desiredDelta = car.vlmTargetDelta;
+          desiredV = car.targetV;
+        } else if (car.id === 'vla') {
+          // Hybrid VLA: System-2 VLM planner sets lane bias, speed, obstacle avoidance & action chunk
+          // System-1 fast controller executes smoothly at 60 Hz!
+          const cmd = state.vlaCommand;
+          let targetBias = cmd.laneBias;
+          if (cmd.hugApex) {
+            const apexSign = Math.sign(tr.curvature[(idx + 10) % m]);
+            targetBias = apexSign * 14;
+          }
+          if (coneAhead && cmd.avoidObstacle) {
+            targetBias = 16; // smoothly swing around cone on opposite side
+          }
+          const k = 2.9;
+          const ks = 16.0;
+          const err = ey - targetBias;
+          desiredDelta = psiE + Math.atan2(-k * err, car.v + ks) + kappa * WHEELBASE * 0.78;
+          desiredV = clamp(baseSpeed * cmd.speedScale * (coneAhead ? 0.86 : 1.0), 54, 145);
+
+          // Build visualized future action-chunk horizon curve
+          car.chunk = [];
+          for (let h = 1; h <= 7; h++) {
+            const hi = (idx + h * 4) % m;
+            const hn = tr.normals[hi];
+            const hBias = (coneAhead && h <= 5 && cmd.avoidObstacle) ? 16 : targetBias;
+            car.chunk.push([
+              tr.pts[hi][0] + hn[0] * hBias,
+              tr.pts[hi][1] + hn[1] * hBias,
+            ]);
+          }
+        }
+
+        car.cmdDelta = clamp(desiredDelta, -0.62, 0.62);
+        // Steering actuator smoothing (first-order lag)
+        const tau = car.id === 'vlm' ? 0.25 : 0.08;
+        car.delta += (car.cmdDelta - car.delta) * clamp(dt / tau, 0, 1);
+
+        // Longitudinal speed tracking
+        const accel = clamp((desiredV - car.v) * 2.5, -90, 90);
+        car.v = clamp(car.v + accel * dt, 25, 160);
+
+        // Kinematic Bicycle Model integration
+        car.x += car.v * Math.cos(car.psi) * dt;
+        car.y += car.v * Math.sin(car.psi) * dt;
+        car.psi = wrapAngle(car.psi + (car.v / WHEELBASE) * Math.tan(car.delta) * dt);
+
+        // Gentle boundary guard so cars don't vanish off-canvas
+        if (car.x < 24 || car.x > WORLD_W - 24 || car.y < 24 || car.y > WORLD_H - 24) {
+          car.x = clamp(car.x, 24, WORLD_W - 24);
+          car.y = clamp(car.y, 24, WORLD_H - 24);
+          car.psi = wrapAngle(roadPsi);
+        }
+
+        // Metrics
+        const absEy = Math.abs(car.ey);
+        if (absEy > ROAD_HALF) car.offTrackFrames++;
+        car.cteSqSum += car.ey * car.ey;
+        car.samples++;
+        car.huberProxy = huber(car.ey, 8.0);
+
+        car.trail.push([car.x, car.y]);
+        if (car.trail.length > 75) car.trail.shift();
+      }
+
+      // --- Rendering ---
+      function resizeCanvas() {
+        const rect = simCanvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        simCanvas.width = Math.max(300, Math.floor(rect.width * dpr));
+        simCanvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      }
+
+      function drawTrack(ctx) {
+        const tr = state.track;
+        const pts = tr.pts;
+        const traceClosed = () => {
+          ctx.beginPath();
+          pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
+          ctx.closePath();
+        };
+
+        // Soft terrain grid
+        ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= WORLD_W; x += 50) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD_H); ctx.stroke();
+        }
+        for (let y = 0; y <= WORLD_H; y += 50) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD_W, y); ctx.stroke();
+        }
+
+        // Outer curb
+        traceClosed();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = ROAD_HALF * 2 + 12;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // Red/white rumble edge
+        traceClosed();
+        ctx.strokeStyle = 'rgba(248,113,113,0.22)';
+        ctx.lineWidth = ROAD_HALF * 2 + 6;
+        ctx.setLineDash([16, 16]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Asphalt surface
+        traceClosed();
+        ctx.strokeStyle = '#1b2232';
+        ctx.lineWidth = ROAD_HALF * 2;
+        ctx.stroke();
+
+        // Centerline
+        traceClosed();
+        ctx.strokeStyle = 'rgba(226,232,240,0.34)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 14]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Start/finish line
+        const p0 = pts[0], n0 = tr.normals[0];
+        ctx.beginPath();
+        ctx.moveTo(p0[0] - n0[0] * ROAD_HALF, p0[1] - n0[1] * ROAD_HALF);
+        ctx.lineTo(p0[0] + n0[0] * ROAD_HALF, p0[1] + n0[1] * ROAD_HALF);
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // OOD Shadow Zone + Obstacle Cone
+        if (state.oodEnabled) {
+          ctx.beginPath();
+          for (let i = tr.shadowStart; i <= tr.shadowEnd; i++) {
+            const p = pts[i];
+            if (i === tr.shadowStart) ctx.moveTo(p[0], p[1]);
+            else ctx.lineTo(p[0], p[1]);
+          }
+          ctx.strokeStyle = 'rgba(2, 6, 14, 0.7)';
+          ctx.lineWidth = ROAD_HALF * 2 + 2;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.lineCap = 'butt';
+
+          const mid = pts[Math.floor((tr.shadowStart + tr.shadowEnd) / 2)];
+          ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
+          ctx.font = 'bold 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('OOD SHADOW / FADED LANE', mid[0], mid[1] - ROAD_HALF - 16);
+
+          // Cone
+          const c = tr.cone;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.radius + 5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.25)';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.radius - 1, 0, Math.PI * 2);
+          ctx.fillStyle = '#f97316';
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#fdba74';
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.fillText('CONE', c.x, c.y - 16);
+        }
+      }
+
+      function drawCar(ctx, car, focused) {
+        // Trail
+        if (car.trail.length > 2) {
+          ctx.beginPath();
+          car.trail.forEach((p, i) => (i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
+          ctx.strokeStyle = car.color + (focused ? '99' : '44');
+          ctx.lineWidth = focused ? 3 : 1.8;
+          ctx.stroke();
+        }
+
+        // VLA future action-chunk curve
+        if (car.id === 'vla' && car.chunk.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(car.x, car.y);
+          car.chunk.forEach(p => ctx.lineTo(p[0], p[1]));
+          ctx.strokeStyle = 'rgba(167, 139, 250, 0.9)';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([5, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          car.chunk.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p[0], p[1], 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = '#c4b5fd';
+            ctx.fill();
+          });
+        }
+
+        // Classical cross-track error projection line
+        if (focused && (car.id === 'classical' || car.id === 'bc')) {
+          const p = state.track.pts[car.idx];
+          ctx.beginPath();
+          ctx.moveTo(car.x, car.y);
+          ctx.lineTo(p[0], p[1]);
+          ctx.strokeStyle = car.color;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([3, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Body
+        ctx.save();
+        ctx.translate(car.x, car.y);
+        ctx.rotate(car.psi);
+
+        if (focused) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 20, 0, Math.PI * 2);
+          ctx.fillStyle = car.color + '26';
+          ctx.fill();
+        }
+
+        ctx.fillStyle = car.color;
+        ctx.strokeStyle = focused ? '#fff' : '#0f172a';
+        ctx.lineWidth = focused ? 2 : 1.2;
+        roundRect(ctx, -13, -7.5, 26, 15, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Windshield
+        ctx.fillStyle = 'rgba(9,11,16,0.72)';
+        roundRect(ctx, 2, -5.2, 7, 10.4, 2);
+        ctx.fill();
+
+        // Front wheels angled by steering delta
+        ctx.fillStyle = '#e2e8f0';
+        for (const wy of [-7.5, 7.5]) {
+          ctx.save();
+          ctx.translate(8, wy);
+          ctx.rotate(car.delta);
+          ctx.fillRect(-3.5, -1.6, 7, 3.2);
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Off-track badge
+        if (Math.abs(car.ey) > ROAD_HALF) {
+          ctx.fillStyle = '#f87171';
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('OFF TRACK', car.x, car.y - 18);
+        }
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function renderSim() {
+        const w = simCanvas.width, h = simCanvas.height;
+        sctx.setTransform(1, 0, 0, 1, 0, 0);
+        sctx.clearRect(0, 0, w, h);
+        sctx.fillStyle = '#090c14';
+        sctx.fillRect(0, 0, w, h);
+
+        const scale = Math.min(w / WORLD_W, h / WORLD_H) * 0.96;
+        const ox = (w - WORLD_W * scale) / 2;
+        const oy = (h - WORLD_H * scale) / 2;
+        sctx.translate(ox, oy);
+        sctx.scale(scale, scale);
+
+        drawTrack(sctx);
+
+        const visible = state.showAll ? state.cars : state.cars.filter(c => c.id === state.selected);
+        visible.forEach(c => {
+          if (c.id !== state.selected) drawCar(sctx, c, false);
+        });
+        const sel = state.cars.find(c => c.id === state.selected);
+        if (sel) drawCar(sctx, sel, true);
+
+        if (state.ripple && state.ripple.life > 0) {
+          sctx.beginPath();
+          sctx.arc(state.ripple.x, state.ripple.y, (1 - state.ripple.life) * 34 + 6, 0, Math.PI * 2);
+          sctx.strokeStyle = `rgba(248,113,113,${state.ripple.life})`;
+          sctx.lineWidth = 2.5;
+          sctx.stroke();
+        }
+      }
+
+      function renderDashcam(car) {
+        const w = camCanvas.width, h = camCanvas.height;
+        cctx.clearRect(0, 0, w, h);
+
+        // Sky/horizon (cropped out in PilotNet preprocessing)
+        cctx.fillStyle = car.inShadow ? '#0f172a' : '#1e293b';
+        cctx.fillRect(0, 0, w, 24);
+        cctx.fillStyle = '#0f131d';
+        cctx.fillRect(0, 24, w, h - 24);
+
+        // Perspective road trapezoid shifted by lateral error & steering
+        const vanishX = w / 2 - car.psiE * 140 + car.kappa * 1800;
+        const shiftBot = -car.ey * 2.2;
+        cctx.beginPath();
+        cctx.moveTo(vanishX - 18, 24);
+        cctx.lineTo(vanishX + 18, 24);
+        cctx.lineTo(w / 2 + 128 + shiftBot, h);
+        cctx.lineTo(w / 2 - 128 + shiftBot, h);
+        cctx.closePath();
+        cctx.fillStyle = car.inShadow ? '#10141f' : '#263044';
+        cctx.fill();
+
+        // Lane lines
+        cctx.strokeStyle = car.inShadow ? 'rgba(148,163,184,0.28)' : 'rgba(226,232,240,0.75)';
+        cctx.lineWidth = 2.5;
+        cctx.beginPath();
+        cctx.moveTo(vanishX - 16, 24); cctx.lineTo(w / 2 - 118 + shiftBot, h);
+        cctx.moveTo(vanishX + 16, 24); cctx.lineTo(w / 2 + 118 + shiftBot, h);
+        cctx.stroke();
+
+        // Dashed center
+        cctx.strokeStyle = 'rgba(251,191,36,0.6)';
+        cctx.setLineDash([6, 6]);
+        cctx.beginPath();
+        cctx.moveTo(vanishX, 24); cctx.lineTo(w / 2 + shiftBot, h);
+        cctx.stroke();
+        cctx.setLineDash([]);
+
+        // Saliency heatmap overlay along lane edges
+        const gradL = cctx.createRadialGradient(w / 2 - 60 + shiftBot * 0.6, 62, 4, w / 2 - 60 + shiftBot * 0.6, 62, 46);
+        gradL.addColorStop(0, car.id === 'vla' ? 'rgba(167,139,250,0.55)' : 'rgba(56,189,248,0.5)');
+        gradL.addColorStop(1, 'rgba(0,0,0,0)');
+        cctx.fillStyle = gradL;
+        cctx.fillRect(0, 24, w, h - 24);
+
+        const gradR = cctx.createRadialGradient(w / 2 + 60 + shiftBot * 0.6, 62, 4, w / 2 + 60 + shiftBot * 0.6, 62, 46);
+        gradR.addColorStop(0, car.inShadow ? 'rgba(248,113,113,0.5)' : 'rgba(16,185,129,0.45)');
+        gradR.addColorStop(1, 'rgba(0,0,0,0)');
+        cctx.fillStyle = gradR;
+        cctx.fillRect(0, 24, w, h - 24);
+
+        // Label
+        cctx.fillStyle = 'rgba(9,11,16,0.75)';
+        cctx.fillRect(6, 6, 152, 17);
+        cctx.fillStyle = '#cbd5e1';
+        cctx.font = '10px ui-monospace, monospace';
+        cctx.fillText(`YUV crop | δ=${car.delta.toFixed(3)} rad`, 10, 18);
+        document.getElementById('camLabel').textContent = car.short;
+        document.getElementById('camLabel').style.color = car.color;
+      }
+
+      function renderChart() {
+        const w = chartCanvas.width, h = chartCanvas.height;
+        gctx.clearRect(0, 0, w, h);
+        gctx.fillStyle = '#07090e';
+        gctx.fillRect(0, 0, w, h);
+
+        // Off-track threshold line
+        const maxEy = 60;
+        const threshY = h - (ROAD_HALF / maxEy) * (h - 14) - 6;
+        gctx.strokeStyle = 'rgba(248,113,113,0.35)';
+        gctx.setLineDash([4, 4]);
+        gctx.beginPath(); gctx.moveTo(0, threshY); gctx.lineTo(w, threshY); gctx.stroke();
+        gctx.setLineDash([]);
+        gctx.fillStyle = 'rgba(248,113,113,0.65)';
+        gctx.font = '9px system-ui';
+        gctx.fillText('off-track (44px)', 6, threshY - 3);
+
+        state.cars.forEach(car => {
+          const hist = state.history[car.id];
+          if (hist.length < 2) return;
+          gctx.beginPath();
+          hist.forEach((v, i) => {
+            const x = (i / 140) * w;
+            const y = h - clamp(v / maxEy, 0, 1) * (h - 14) - 6;
+            if (i === 0) gctx.moveTo(x, y);
+            else gctx.lineTo(x, y);
+          });
+          gctx.strokeStyle = car.color;
+          gctx.lineWidth = car.id === state.selected ? 2.4 : 1.3;
+          gctx.globalAlpha = car.id === state.selected || state.showAll ? 1 : 0.25;
+          gctx.stroke();
+          gctx.globalAlpha = 1;
+        });
+      }
+
+      function updateUI() {
+        const legend = document.getElementById('legend');
+        const strip = document.getElementById('metricsStrip');
+        legend.innerHTML = '';
+        strip.innerHTML = '';
+
+        state.cars.forEach(car => {
+          const rms = car.samples ? Math.sqrt(car.cteSqSum / car.samples) : 0;
+          const pill = document.createElement('div');
+          pill.className = 'pill' + (car.id === state.selected ? ' selected' : '') + (!state.showAll && car.id !== state.selected ? ' dim' : '');
+          pill.innerHTML = `<span class="dot" style="background:${car.color}"></span>${car.short}`;
+          pill.onclick = () => { state.selected = car.id; updateUI(); };
+          legend.appendChild(pill);
+
+          const card = document.createElement('div');
+          card.className = 'agent-card' + (car.id === state.selected ? ' selected' : '');
+          card.innerHTML = `
+            <div class="agent-head">
+              <span style="color:${car.color}">${car.name}</span>
+              <span style="color:${car.offTrackFrames > 0 ? '#f87171' : '#8b95ad'}">${car.offTrackFrames > 0 ? car.offTrackFrames + ' off' : 'ON'}</span>
+            </div>
+            <div class="agent-stats">
+              <div>|e_y|: <strong>${Math.abs(car.ey).toFixed(1)}</strong> px</div>
+              <div>RMS: <strong>${rms.toFixed(1)}</strong></div>
+              <div>δ: <strong>${car.delta.toFixed(2)}</strong> rad</div>
+              <div>v: <strong>${car.v.toFixed(0)}</strong> px/s</div>
+            </div>
+          `;
+          card.onclick = () => { state.selected = car.id; updateUI(); };
+          strip.appendChild(card);
+        });
+
+        const sel = state.cars.find(c => c.id === state.selected);
+        if (!sel) return;
+        document.getElementById('mathTitle').textContent = sel.short;
+        document.getElementById('mathTitle').style.color = sel.color;
+
+        const mathBox = document.getElementById('mathBox');
+        if (sel.id === 'classical') {
+          mathBox.innerHTML = `
+            <div class="eq">δ = ψ_e + atan(-k·e_y / (v + k_s)) + κ·L</div>
+            <div>ψ_e = ${sel.psiE.toFixed(3)} rad | e_y = ${sel.ey.toFixed(1)} px | κ = ${sel.kappa.toFixed(4)}</div>
+            <div class="sub">Deterministic geometric law. Fast (&lt;1 ms), zero training data, needs accurate lane state.</div>
+          `;
+        } else if (sel.id === 'bc') {
+          mathBox.innerHTML = `
+            <div class="eq">L_δ(e) = ½e² if |e|≤δ else δ(|e|−½δ)</div>
+            <div>Huber proxy = ${sel.huberProxy.toFixed(1)} | 3-cam recovery: ${state.bcRecovery ? 'ON' : 'OFF'}</div>
+            <div class="sub">Covariate shift: E[error] = O(ε·T²). OOD shadow degrades perception unless augmented.</div>
+          `;
+        } else if (sel.id === 'vlm') {
+          mathBox.innerHTML = `
+            <div class="eq">a_t = VLM(I_{t − Δt}, prompt),  Δt = ${state.vlmLatencyMs} ms</div>
+            <div>Stale control error |e_y| = ${Math.abs(sel.ey).toFixed(1)} px | v = ${sel.v.toFixed(0)} px/s</div>
+            <div class="sub">Direct slow System-2 steering causes phase lag &amp; oscillation on high-curvature hairpins.</div>
+          `;
+        } else {
+          mathBox.innerHTML = `
+            <div class="eq">a_{t:t+H} = π_fast(I_t, z_VLM(I_t, ℓ))</div>
+            <div>ℓ = "${state.vlaCommand.raw}" | bias = ${state.vlaCommand.laneBias}px | H = 7</div>
+            <div class="sub">System-2 VLM handles semantics &amp; obstacle avoidance; System-1 keeps 60 Hz stability.</div>
+          `;
+        }
+      }
+
+      // --- Controls & Events ---
+      document.getElementById('trackSelect').onchange = e => {
+        state.trackKey = e.target.value;
+        resetSim();
+      };
+      document.getElementById('playBtn').onclick = e => {
+        state.running = !state.running;
+        e.target.textContent = state.running ? 'Pause' : 'Play';
+      };
+      document.getElementById('resetBtn').onclick = resetSim;
+      document.getElementById('oodBtn').onclick = e => {
+        state.oodEnabled = !state.oodEnabled;
+        e.target.textContent = `OOD Shadow + Cone: ${state.oodEnabled ? 'ON' : 'OFF'}`;
+        e.target.classList.toggle('active', state.oodEnabled);
+      };
+      document.getElementById('recoveryBtn').onclick = e => {
+        state.bcRecovery = !state.bcRecovery;
+        e.target.textContent = `BC 3-Cam Recovery: ${state.bcRecovery ? 'ON' : 'OFF'}`;
+        e.target.classList.toggle('active', state.bcRecovery);
+      };
+      document.getElementById('raceToggleBtn').onclick = e => {
+        state.showAll = !state.showAll;
+        e.target.textContent = state.showAll ? 'Show All 4' : 'Solo Selected';
+        e.target.classList.toggle('active', state.showAll);
+      };
+      document.getElementById('perturbBtn').onclick = () => {
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        state.cars.forEach(c => {
+          const n = state.track.normals[c.idx];
+          c.x += n[0] * dir * 26;
+          c.y += n[1] * dir * 26;
+          c.psi = wrapAngle(c.psi + dir * 0.22);
+        });
+        logTrace(AGENTS[1], `Lateral perturbation applied (${dir > 0 ? '+26' : '-26'} px) — watching recovery vs drift`);
+      };
+
+      document.getElementById('vlmLatency').oninput = e => {
+        state.vlmLatencyMs = Number(e.target.value);
+        document.getElementById('vlmLatencyVal').textContent = `${state.vlmLatencyMs} ms`;
+      };
+      document.getElementById('bcNoise').oninput = e => {
+        state.bcNoise = Number(e.target.value);
+        document.getElementById('bcNoiseVal').textContent = `${state.bcNoise.toFixed(3)} rad`;
+      };
+      document.getElementById('simSpeed').oninput = e => {
+        state.simSpeed = Number(e.target.value);
+        document.getElementById('simSpeedVal').textContent = `${state.simSpeed.toFixed(1)}×`;
+      };
+
+      document.getElementById('vlaForm').onsubmit = e => {
+        e.preventDefault();
+        const txt = document.getElementById('vlaInput').value;
+        state.vlaCommand = parseVLACommand(txt);
+        logTrace(AGENTS[3], `New instruction → "${state.vlaCommand.raw}" (bias=${state.vlaCommand.laneBias}, v×${state.vlaCommand.speedScale.toFixed(2)})`);
+      };
+
+      const chipsEl = document.getElementById('presetChips');
+      PRESETS.forEach(p => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = p.label;
+        chip.onclick = () => {
+          document.getElementById('vlaInput').value = p.cmd;
+          state.vlaCommand = parseVLACommand(p.cmd);
+          logTrace(AGENTS[3], `Preset → "${p.cmd}"`);
+        };
+        chipsEl.appendChild(chip);
+      });
+
+      simCanvas.onclick = e => {
+        const rect = simCanvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cx = (e.clientX - rect.left) * dpr;
+        const cy = (e.clientY - rect.top) * dpr;
+        const w = simCanvas.width, h = simCanvas.height;
+        const scale = Math.min(w / WORLD_W, h / WORLD_H) * 0.96;
+        const ox = (w - WORLD_W * scale) / 2;
+        const oy = (h - WORLD_H * scale) / 2;
+        const wx = (cx - ox) / scale;
+        const wy = (cy - oy) / scale;
+
+        const targetCar = state.cars.find(c => c.id === state.selected);
+        if (targetCar) {
+          const dx = wx - targetCar.x, dy = wy - targetCar.y;
+          const d = Math.hypot(dx, dy) || 1;
+          targetCar.x += (dx / d) * Math.min(d, 30);
+          targetCar.y += (dy / d) * Math.min(d, 30);
+          state.ripple = { x: wx, y: wy, life: 1.0 };
+          logTrace(targetCar, `Manual nudge toward (${wx.toFixed(0)}, ${wy.toFixed(0)})`);
+        }
+      };
+
+      // --- Main Loop ---
+      let last = performance.now();
+      let histTimer = 0;
+
+      function loop(now) {
+        const rawDt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+
+        if (state.running) {
+          const dt = rawDt * state.simSpeed;
+          state.simTime += dt;
+          state.cars.forEach(c => stepCar(c, dt));
+
+          histTimer += rawDt;
+          if (histTimer >= 0.08) {
+            histTimer = 0;
+            state.cars.forEach(c => {
+              state.history[c.id].push(Math.abs(c.ey));
+              if (state.history[c.id].length > 140) state.history[c.id].shift();
+            });
+          }
+
+          if (state.simTime - state.lastTraceTime >= 2.2) {
+            state.lastTraceTime = state.simTime;
+            const vla = state.cars[3];
+            const bc = state.cars[1];
+            if (vla.inShadow) logTrace(AGENTS[3], `Shadow zone detected — holding lane using geometric prior`);
+            else if (Math.abs(vla.kappa) > 0.014) logTrace(AGENTS[3], `Sharp turn (κ=${Math.abs(vla.kappa).toFixed(3)}) → modulating speed & chunk`);
+            else if (state.oodEnabled && vla.distToCone < 95) logTrace(AGENTS[3], `Obstacle cone ahead — shifting lateral offset safely`);
+            if (bc.inShadow && !state.bcRecovery) logTrace(AGENTS[1], `Warning: OOD shadow drift |e_y|=${Math.abs(bc.ey).toFixed(1)}px`);
+          }
+        }
+
+        if (state.ripple) state.ripple.life = Math.max(0, state.ripple.life - rawDt * 2.4);
+
+        renderSim();
+        const sel = state.cars.find(c => c.id === state.selected);
+        if (sel) renderDashcam(sel);
+        renderChart();
+        updateUI();
+
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+      resetSim();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
